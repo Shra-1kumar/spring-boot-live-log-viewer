@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Log Viewer</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            background: #1e293b;
+            padding: 12px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid #334155;
+        }
+        .title-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+        .title-group h2 {
+            white-space: nowrap;
+            font-size: 20px;
+        }
+        .badge {
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            background: #ef4444;
+            color: #fff;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .badge.connected { background: #22c55e; }
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
+        }
+        button {
+            background: #3b82f6;
+            color: #fff;
+            border: none;
+            padding: 6px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        button:hover { background: #2563eb; }
+        label {
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        #log-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px 20px;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .log-line {
+            padding: 2px 6px;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .log-line:hover { background: #1e293b; }
+        .empty-state { color: #64748b; font-style: italic; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="title-group">
+            <h2>Live Log Viewer</h2>
+            <span id="status" class="badge">Disconnected</span>
+        </div>
+        <div class="controls">
+            <label><input type="checkbox" id="autoscroll" checked> Auto-scroll</label>
+            <button id="clearBtn" type="button">Clear</button>
+        </div>
+    </header>
+    <main id="log-container">
+        <div class="empty-state" id="emptyState">Waiting for log entries...</div>
+    </main>
+
+    <script>
+        const container = document.getElementById('log-container');
+        const statusBadge = document.getElementById('status');
+        const autoScroll = document.getElementById('autoscroll');
+        const clearBtn = document.getElementById('clearBtn');
+        const emptyState = document.getElementById('emptyState');
+
+        function appendLine(text) {
+            if (emptyState) emptyState.style.display = 'none';
+            const div = document.createElement('div');
+            div.className = 'log-line';
+            div.textContent = text;
+            container.appendChild(div);
+            if (autoScroll.checked) {
+                container.scrollTop = container.scrollHeight;
+            }
+        }
+
+        const eventSource = new EventSource('/api/logs/stream');
+
+        eventSource.onopen = () => {
+            statusBadge.textContent = 'Connected';
+            statusBadge.classList.add('connected');
+        };
+
+        eventSource.addEventListener('init', (event) => {
+            try {
+                const lines = JSON.parse(event.data);
+                if (lines.length > 0) {
+                    lines.forEach(appendLine);
+                }
+            } catch (e) {
+                console.error('Failed to parse init event:', e);
+            }
+        });
+
+        eventSource.addEventListener('log', (event) => {
+            appendLine(event.data);
+        });
+
+        eventSource.onerror = () => {
+            statusBadge.textContent = 'Reconnecting...';
+            statusBadge.classList.remove('connected');
+        };
+
+        clearBtn.addEventListener('click', () => {
+            container.innerHTML = '';
+        });
+    </script>
+</body>
+</html>
